@@ -5,6 +5,11 @@ Para actualizar en un proyecto: `npx -y --allow-git=root github:MRydex/skills-ba
 
 ## [Unreleased]
 
+### Agregado (instalador)
+
+- `-y, --yes`: instala en todos los agentes sin mostrar el menú (global y, dentro de un repo git, también
+  en su raíz). Comando directo: `npx -y --allow-git=root github:MRydex/skills-backend-mrydex --yes`.
+
 ### Corregido
 
 - Subagentes de Copilot (VS Code): los de solo lectura llevaban `tools` con nombres del harness Local

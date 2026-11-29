@@ -11,6 +11,15 @@ instalador y mismas reglas de trabajo del agente. Las dos conviven sin pisarse.
 
 Requisitos: Node.js 18+. Python 3.11.5 a 3.14 para graphify (si falta, el instalador avisa y sigue).
 
+Directo: todos los agentes, sin preguntar nada (global y, dentro de un repo git, también en su raíz):
+
+```bash
+npx -y --allow-git=root github:MRydex/skills-backend-mrydex --yes
+```
+
+El primer `-y` es de `npx` (no pregunta si baja el paquete), `--allow-git=root` hace falta con npm 12 y
+`--yes` es del instalador (saltea el menú). Anda igual en npm 10 y 11.
+
 Interactivo (pregunta agente y destino). Mejor dentro del repo .NET:
 
 ```bash
@@ -127,6 +136,7 @@ Fuera de un repo git instala solo global. Dentro de un repo instala además en l
 
 ```text
 -a, --agent <nombre>   antigravity | claude | codex | cursor | universal | all
+-y, --yes              Todos los agentes, sin preguntar (global + repo actual si hay)
 -g, --global           Instala en el home del usuario
 -w, --workspace        Instala en la raíz del proyecto actual
 -t, --target <ruta>    Ruta personalizada

@@ -55,6 +55,7 @@ ${colors.bold}OPCIONES:${colors.reset}
                           ${colors.bold}codex${colors.reset}       (Codex, global en ~/.agents/skills)
                           ${colors.bold}cursor${colors.reset}      (Cursor / Windsurf; alias: windsurf)
                           ${colors.bold}universal${colors.reset}   (Codex / Copilot con AGENTS.md; alias: copilot)
+  ${colors.green}-y, --yes${colors.reset}               Instala en todos los agentes sin preguntar (global + repo actual si hay)
   ${colors.green}-g, --global${colors.reset}            Solo global (home), aunque estés en un repo
   ${colors.green}-w, --workspace${colors.reset}         También en el repo actual (raíz del repo git)
   ${colors.green}-t, --target <ruta>${colors.reset}     Ruta personalizada (tiene prioridad sobre --agent)
@@ -71,6 +72,9 @@ ${colors.bold}OPCIONES:${colors.reset}
   ${colors.green}-h, --help${colors.reset}              Muestra esta ayuda
 
 ${colors.bold}EJEMPLOS:${colors.reset}
+  # Instalación directa: todos los agentes, sin preguntar
+  ${colors.dim}npx -y --allow-git=root github:MRydex/skills-backend-mrydex --yes${colors.reset}
+
   # Instalación interactiva (pregunta destino)
   ${colors.dim}npx github:MRydex/skills-backend-mrydex${colors.reset}
 
@@ -101,6 +105,8 @@ const noExternal = args.includes('--no-external');
 const isGlobal = args.includes('-g') || args.includes('--global');
 const isWorkspace = args.includes('-w') || args.includes('--workspace');
 const includeBridge = args.includes('-b') || args.includes('--bridge');
+// Sin menú: equivale a elegir "Todos los agentes"
+const isYes = args.includes('-y') || args.includes('--yes');
 
 function getArgValue(flags) {
   for (const flag of flags) {
@@ -689,7 +695,7 @@ ${colors.bold}${colors.magenta}=== Instalador de Skills Backend (.NET 10) ===${c
     return;
   }
 
-  if (agentArg || isGlobal || isWorkspace) {
+  if (agentArg || isGlobal || isWorkspace || isYes) {
     const agent = (agentArg || 'all').toLowerCase();
     if (!['all', 'antigravity', 'claude', 'codex', 'cursor', 'windsurf', 'universal', 'copilot'].includes(agent)) {
       console.error(`${colors.red}✖ Agente desconocido: ${agent}. Ver --help.${colors.reset}`);
