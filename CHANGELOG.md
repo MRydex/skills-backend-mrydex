@@ -102,6 +102,20 @@ Para actualizar en un proyecto: `npx -y --allow-git=root github:MRydex/skills-ba
   - Instalador: `npm install -g` del CLI de Claude Code con `--allow-scripts` (npm 12 bloquea el postinstall y
     `claude` quedaba sin binario nativo); `--doctor` lee context7 de `~/.claude.json` si el CLI no corre; aviso
     del advisor igual al del paquete hermano.
+- Repaso programado del 28/11/2026 (motor SQL Server, Dapper 2.1.86+, cambios de esquema en línea). Tres filas
+  nuevas en `FUENTES.md`: actualizaciones de seguridad del motor SQL Server, docs de DDL en línea y Data Protection.
+  - `11` §11.8: build mínimo del motor SQL Server por línea y rama (actualización de seguridad del 10/11/2026), solo
+    los builds verificados en Microsoft Support, y problema conocido de 2025 CU10; fila para CVE-2026-118750
+    (`Microsoft.AspNetCore.WebUtilities` 2.3.14).
+  - `05` §5.2: `DateOnly` / `TimeOnly` con Dapper solo desde 2.1.86; handlers propios, `date` de Npgsql 10 y feed de
+    MyGet retirado. §5.4: índices parciales / filtrados con el predicado literal. §5.5: reintento del bloque ante
+    `40001` en PostgreSQL.
+  - `15` §15.7: expandir / contraer, `CONCURRENTLY` con `suppressTransaction`, `ONLINE` / `RESUMABLE`, `NOT VALID`.
+  - `08`: claves de Data Protection con más de una instancia.
+  - `checklists.md`: ítems para lo anterior.
+  - Sin integrar por falta de fuente oficial: builds de 2022 CU27, 2019 CU32 y 2017; CVSS de CVE-2026-94511; que 2025
+    CU11 incluye los CVE de CU10; cambio de conversión `double` → `decimal` con el SDK 11.
+  - Sin cambio en la skill: consultas compiladas, Aspire, C# 15 y EF Core 11 (el objetivo sigue en .NET 10 LTS).
 - Repaso del resto de `FUENTES.md` (25/11/2026), todas las filas con fecha:
   - `09` y `SKILL.md` §0: `Microsoft.Extensions.Http.Polly` está deprecado en nuget.org; el repo que lo usa lo
     mantiene, se reporta y se propone `Microsoft.Extensions.Http.Resilience`.

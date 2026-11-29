@@ -86,6 +86,9 @@ return await dbSession.Connection.QueryFirstOrDefaultAsync<ItemResponse>(
 - [ ] Script SQL idempotente y con rollback si cambia la base.
 - [ ] Índice nuevo: igualdad antes que rango, `INCLUDE` para lo que solo se proyecta, validado con el plan real; no uno cubriente por consulta. (§5.4)
 - [ ] `HybridCache`: identidad en la clave si el dato es por usuario o tenant, L1 más corta que L2, sin `IMemoryCache` a mano para la misma entidad. (§5.3)
+- [ ] `DateOnly` / `TimeOnly` con Dapper: versión 2.1.86 o superior y test de ida y vuelta; sin `TypeHandler` propio que formatee. Sin `dynamic` / `object` sobre columnas `date` / `time` de PostgreSQL. (§5.2)
+- [ ] Índice parcial / filtrado: el predicado va literal en la consulta y el plan real lo usa. (§5.4)
+- [ ] PostgreSQL con `RepeatableRead` / `Serializable`: reintento del bloque entero ante `40001`. (§5.5)
 
 ### EF Core / LINQ ([15](./15-data-access-ef-core.md))
 
@@ -98,6 +101,8 @@ return await dbSession.Connection.QueryFirstOrDefaultAsync<ItemResponse>(
 - [ ] Subida a EF Core 10: `Application Name` explícito si conviven EF y Dapper, script de la primera migración leído entero (renombres, `json`, default constraints), aviso de recompilación de planes en el reporte. (§15.1, §15.7)
 - [ ] `Contains` con lista grande: modo elegido en esa consulta y medido, no el global. Warnings del analyzer de `FromSqlRaw` / `ExecuteSqlRaw` resueltos, no suprimidos. (§15.3, §15.4)
 - [ ] `DbConnectionInterceptor` con los cuatro overrides (sync y async); cada `DbContext` con las options de su base. (§15.5)
+- [ ] Script de esquema compatible con la versión anterior de la API (expandir / contraer); sin rename ni drop en el mismo deploy que el código que cambia de columna. (§15.7)
+- [ ] Índice en tabla con tráfico: `CONCURRENTLY` (PostgreSQL, `suppressTransaction: true`, sin índices `INVALID` después) u `ONLINE = ON` (SQL Server, edición verificada). (§15.7)
 
 ### Errores, config e integraciones ([07](./07-errors-responses.md), [08](./08-configuration-di-secrets.md), [09](./09-http-integrations.md))
 
@@ -132,6 +137,9 @@ return await dbSession.Connection.QueryFirstOrDefaultAsync<ItemResponse>(
 - [ ] Runtime e imagen base en o sobre el mínimo de §11.8 (self-contained y contenedores reconstruidos); `Microsoft.Data.SqlClient`, `Npgsql` y paquetes de SignalR referenciados, en versión parcheada. (§11.4, §11.8)
 - [ ] `Microsoft.Data.SqlClient` en 6.1.8, 7.0.4 o 7.1.2, con paquetes hermanos en la misma versión; conexión con TLS probada tras subir el driver (`HostNameInCertificate` presente en el certificado, sin `TrustServerCertificate=True`). `System.Security.Cryptography.Pkcs` en versión parcheada si se usa `SignedCms`. (§11.4, §11.8)
 - [ ] PostgreSQL en 18.7 / 17.12 / 16.16 / 15.20 o superior, sin 14.x, con los pasos posteriores al parche; rol de runtime sin DDL y migraciones con rol aparte. (§11.8, §5.1)
+- [ ] Build del motor SQL Server en o sobre el mínimo de su línea y rama (GDR / CU); se reporta build y KB. Health check sin DMVs. (§11.8)
+- [ ] Con cookies, antiforgery o tokens de Identity y más de una instancia: claves de Data Protection persistidas, cifradas y con `SetApplicationName`. (§8)
+- [ ] `nuget.config` sin feeds retirados (MyGet de Dapper) ni fuentes que nadie reconoce. (§5.2, §11.4)
 - [ ] Sin sintaxis de PostgreSQL 19 ni APIs de EF Core 11 en un repo que no los declara. (§5.4, §15)
 - [ ] Código scaffoldeado de Identity revisado a mano: el mail sale a `GetEmailAsync(user)`, no a `Input.Email`. (§11.8)
 - [ ] Paquete nuevo: nombre confirmado con `dotnet package search --exact-match`, contenido que coincide con su repo, sin `build/*.targets` ni analyzers sin revisar. NuGet Audit sin apagar. (§11.4)

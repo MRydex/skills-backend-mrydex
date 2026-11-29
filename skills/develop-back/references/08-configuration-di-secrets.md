@@ -88,3 +88,24 @@ Options pattern, DI por capa, lifetimes, secretos en Key Vault y trabajo en segu
   ```
 
   Un `EnProceso` viejo (la instancia cayó) vuelve a `Pendiente` con otro `UPDATE ... WHERE Estado = 'EnProceso' AND TomadoEn < @Limite`. Si lo que debe correr en una sola instancia es el job entero (cierre diario), `sp_getapplock` con `@LockOwner = 'Session'` y `@LockTimeout = 0`: devuelve `>= 0` si lo obtuvo y `< 0` si otra instancia lo tiene; vale mientras la misma conexión siga abierta durante todo el job, y se libera con `sp_releaseapplock` en un `finally`. Para algo más grande, outbox en la base o una cola de mensajes (Service Bus, el broker que el equipo ya use): sin sumar librerías por esta regla.
+
+### Data Protection con varias instancias
+
+Aplica solo si el repo usa cookies de auth, antiforgery, tokens de Identity (reseteo de contraseña, confirmación de mail) o `IDataProtector`. Una API solo con JWT de un IdP externo no lo necesita: no agregar nada.
+
+- Por defecto las claves viven en la máquina y eso sirve para **una** instancia. Con 2 o más, o un contenedor sin volumen, lo que protegió una no lo abre la otra: falla según a qué instancia cae el request y no se reproduce en local.
+- Claves persistidas fuera de la instancia, cifradas en reposo (fuera de la ubicación por defecto no se cifran solas) y con nombre de aplicación fijo:
+
+  ```csharp
+  // DON'T con 2+ instancias: builder.Services.AddDataProtection();
+
+  // Azure: paquetes Azure.Extensions.AspNetCore.DataProtection.Blobs y .Keys
+  builder.Services.AddDataProtection()
+      .SetApplicationName("corp-items-api")
+      .PersistKeysToAzureBlobStorage(new Uri(settings.KeysBlobUri), credential)
+      .ProtectKeysWithAzureKeyVault(new Uri(settings.KeyVaultKeyId), credential);
+  ```
+
+- On-premise (IIS, varias máquinas): `PersistKeysToFileSystem` sobre un share o `PersistKeysToDbContext<T>` (`Microsoft.AspNetCore.DataProtection.EntityFrameworkCore`), siempre con `ProtectKeysWithCertificate`. Solo la identidad de la app lee y escribe el almacén: cifrar en reposo no frena a quien puede **escribir** una clave nueva.
+- Nunca: claves en Redis sin persistencia (un reinicio las borra y caen todas las sesiones); el mismo almacén para apps que no deben leerse entre sí; los paquetes viejos `Microsoft.AspNetCore.DataProtection.AzureStorage` / `.AzureKeyVault` (se reemplazan por los `Azure.Extensions.*`).
+- En una revisión: `AddDataProtection()` sin `PersistKeys*` más `replicas`, `instances` o un `Dockerfile` sin volumen ⇒ hallazgo `Medium`.

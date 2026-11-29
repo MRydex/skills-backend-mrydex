@@ -64,8 +64,12 @@ internal class ItemCommandRepository(DbSession dbSession) : IItemCommandReposito
 - Bulk: `IN @Ids` de Dapper hasta ~1000 valores; más que eso, TVP o `SqlBulkCopy`. Nunca un `ExecuteAsync` por fila en loop.
 - Unicidad: la garantía es el índice `UNIQUE` en la base. Un "¿ya existe?" previo (validador o handler) no la da: dos requests simultáneos pasan los dos el chequeo. Ese chequeo es opcional (mensaje más claro); el `INSERT` siempre maneja el duplicado.
 - Errores: `SqlException 2627/2601` (duplicado) ⇒ `SystemValidationException`; cancelación ⇒ sube sin mapear (`when (!cancellationToken.IsCancellationRequested)`: SqlClient puede reportarla como `SqlException`); deadlock (`1205`) ⇒ se reintenta o termina en `ConflictException` (§5.5); timeout (`-2`) ⇒ `CommandException` / `QueryException` (500), sin reintento automático (repetir una consulta que ya no da abasto la empeora: se mira el plan, §5.4); resto ⇒ `CommandException` / `QueryException` con parámetros **sin datos sensibles**. Atrapar `SqlException`, no `Exception`, y pasar la original como inner: `throw new QueryException(ErrorMessage.QueryFailure, ex, parameters);`.
-- Scripts de base (tablas, índices, SP) en el PR como `.sql` idempotente (`IF NOT EXISTS`) y con rollback.
+- Scripts de base (tablas, índices, SP) en el PR como `.sql` idempotente (`IF NOT EXISTS`) y con rollback. El script corre con la versión anterior de la API todavía atendiendo: expandir / contraer y DDL sin bloqueo en [15](./15-data-access-ef-core.md) §15.7, que vale igual sin EF.
 - Dapper.AOT: solo con Native AOT o un problema de arranque medido; en ese caso, con su analyzer (Dapper.Advisor). Las llamadas con `CommandDefinition` (regla de arriba) corren por Dapper clásico y no generan código AOT (DapperAOT issue #173): medir antes de prometer el beneficio. Un `TypeHandler` propio se ignora en la llamada interceptada: probar el parámetro.
+- `DateOnly` / `TimeOnly`: nativos solo con Dapper 2.1.86 o superior (builds `net8.0` y `net10.0`; de 2.1.66 a 2.1.79 el soporte estuvo deshabilitado) y `Microsoft.Data.SqlClient`, no `System.Data.SqlClient`. Leer la versión del `.csproj` antes de escribir el mapeo. Con una versión anterior: `DateTime` + `DateOnly.FromDateTime(fecha)`. En esas versiones un parámetro `DateOnly` puede tirar `NotSupportedException` y un escalar (`QuerySingleAsync<DateOnly>`) puede volver `0001-01-01` sin error (medición de un tercero, sin confirmar acá): por eso el mapeo se cubre con un test de ida y vuelta contra la base real.
+- Al subir Dapper desde 2.1.79 o anterior: buscar handlers propios (`rg -n 'TypeHandler<(DateOnly|TimeOnly)>' --glob '*.cs'`). Con el soporte nativo pueden dejar de llamarse; si el handler formateaba (entero `yyyyMMdd`, string), ese formato se pierde. Mismo test de ida y vuelta antes de entregar.
+- PostgreSQL: nunca `dynamic` / `object` sobre columnas `date` o `time`. Con Npgsql 10 las lecturas no genéricas devuelven `DateOnly` / `TimeOnly` (antes `DateTime` / `TimeSpan`): el tipo cambia al subir el driver. Siempre DTO tipado. La vuelta atrás (`LegacyDateAndTimeResolverFactory`) solo con pedido.
+- Feed de MyGet de Dapper en `nuget.config`: se retiró (Dapper publica solo en nuget.org). Si aparece, se reporta y se propone quitarlo (también es superficie de *dependency confusion*, §11.4).
 
 ### 5.3 Cache
 
@@ -124,6 +128,17 @@ await hybridCache.RemoveByTagAsync($"item:{id}", cancellationToken);   // en la 
   -- PostgreSQL (>= 11)
   CREATE INDEX ix_orders_customer_id_order_date
       ON orders (customer_id, order_date) INCLUDE (total_amount, status);
+  ```
+- Índice parcial (PostgreSQL) / filtrado (SQL Server): para unicidad solo entre filas activas (soft delete) o colas de pendientes. La unicidad no se valida en C# (§5.5). El predicado del índice va **literal** en la consulta y el resto parametrizado: con el predicado como parámetro el planificador no puede probar que la consulta cae dentro del índice. Es una constante del código, no input: no es inyección. En EF Core un filtro global (`HasQueryFilter(u => !u.Eliminado)`) sale como constante; una variable capturada, como parámetro. Se valida con el plan real, igual que cualquier índice.
+
+  ```sql
+  -- SQL Server: índice UNIQUE filtrado (no existe constraint UNIQUE filtrado; sin LIKE ni columnas calculadas en el filtro)
+  CREATE UNIQUE NONCLUSTERED INDEX UX_Usuario_Email_Activo ON dbo.Usuario (Email) WHERE Eliminado = 0;
+  -- PostgreSQL
+  CREATE UNIQUE INDEX ux_usuario_email_activo ON usuario (email) WHERE NOT eliminado;
+
+  -- DON'T: WHERE Email = @Email AND Eliminado = @Eliminado
+  -- DO:    WHERE Email = @Email AND Eliminado = 0
   ```
 - No indexar "por las dudas": cada índice encarece `INSERT` / `UPDATE` / `DELETE`. El PR justifica el índice con lecturas lógicas antes / después, y va como script `.sql` idempotente (§5.2).
 - PostgreSQL 18, solo en repos que ya lo usan: tras migrar, re-evaluar los índices multicolumna con `EXPLAIN (ANALYZE)` (*skip scan* puede volver innecesario un índice extra; el plan ya muestra buffers y lookups), sin borrar ninguno sin medir en carga real. PK nueva en un esquema que ya usa UUID: `uuidv7()` (ordenado por tiempo), no UUID aleatorio. Autenticación SCRAM: `md5` está deprecado.
@@ -199,6 +214,7 @@ for (var attempt = 1; ; attempt++)
 }
 ```
 
+- **PostgreSQL con `RepeatableRead` / `Serializable`** (solo si se subió el aislamiento de forma explícita, §5.1): el equivalente del `1205` es `SqlState` `40001`. Mismo loop: se reintenta el bloque transaccional entero, con tope y jitter, nunca la sentencia suelta ni un bloque con efectos fuera de la base (mail, HTTP). Lo leído no es válido hasta el commit. El filtro: `ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure }`. En `ReadCommitted`, PostgreSQL no tira error ante un update concurrente: espera, re-evalúa el `WHERE` sobre la fila nueva y sigue; por eso vale el `UPDATE ... WHERE` condicional con filas afectadas de arriba.
 - **Transacciones cortas**: solo las sentencias que tienen que ser atómicas. Los procesos grandes, por lotes (`DELETE TOP (n)`, §5.4), una transacción por lote: miles de locks de fila escalan a un lock de tabla (*lock escalation*) y bloquean a todos los demás. `READ_COMMITTED_SNAPSHOT` (las lecturas no esperan a las escrituras) es una decisión de la base, no del agente: se propone, no se activa desde la app ni desde un script de la feature.
 - **SQL Server 2025, optimized locking**: viene apagado y se habilita por base. Igual que RCSI, se **propone** en el PR (RCSI + ADR + `OPTIMIZED_LOCKING`) y lo decide el dueño de la base. Sin RCSI no rinde completo (*lock after qualification*), y código que depende del orden estricto de las transacciones puede cambiar de comportamiento: probar con pedidos concurrentes. Los hints `UPDLOCK` / `HOLDLOCK` y todo `MERGE` se respetan, pero ese statement pierde *lock after qualification*: los patrones de arriba siguen siendo correctos y se dejan solo donde la lógica los necesita. Antes de asumir cómo bloquea la base, mirar qué tiene activo:
 

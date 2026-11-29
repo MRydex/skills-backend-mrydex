@@ -393,6 +393,49 @@ internal class CreateItemHandler(IValidator<CreateItemRequest> validator, IUnitO
   ni `UseNamedDefaultConstraints` sin pedido. EF 10 ya no envuelve todas las migraciones en una sola transacción
   (EF 9 sí): una falla a mitad deja aplicadas las anteriores.
 - Rollback: `Down()` implementado y probado, o script de vuelta en el PR.
+- **El script corre con la versión anterior de la API todavía atendiendo.** Tiene que ser compatible con el código
+  viejo y con el nuevo (expandir, migrar, contraer). `RenameColumn` o `DropColumn` en el mismo deploy que el código que
+  cambia de columna es un corte, aunque el script sea idempotente: las instancias viejas fallan hasta que termina el
+  rollout. En PRs separados:
+  1. Columna nueva nullable o con default constante. El código escribe en las dos y lee de la vieja.
+  2. Backfill por lotes, una transacción por lote ([05](./05-data-access-dapper.md) §5.4).
+  3. El código lee de la nueva. Después, en otro PR, `NOT NULL` y drop de la vieja (destructivo: se pregunta, §13.6).
+- **DDL sobre una tabla con tráfico**: el PR dice qué lock toma el script y cuánto tarda sobre volumen real; si no se
+  pudo medir, se dice. Lo que no puede ir en transacción: `migrationBuilder.Sql(sql, suppressTransaction: true)`.
+  - PostgreSQL: `CREATE INDEX` común bloquea escrituras durante todo el build. `CONCURRENTLY` no, pero no corre dentro
+    de una transacción y, si falla, deja un índice `INVALID` que `IF NOT EXISTS` da por creado: se busca, se borra con
+    `DROP INDEX CONCURRENTLY` y se vuelve a crear.
+
+    ```csharp
+    // DON'T: migrationBuilder.CreateIndex("ix_orders_customer_id", "orders", "customer_id");
+    migrationBuilder.Sql(
+        "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_orders_customer_id ON orders (customer_id);",
+        suppressTransaction: true);
+    ```
+
+    ```sql
+    SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;   -- después del deploy: vacío
+    ```
+  - PostgreSQL: constraint en dos pasos y `lock_timeout` corto, para que el DDL falle rápido en vez de encolar a todos
+    los requests detrás de su lock. `NOT NULL` en tabla grande: `CHECK (col IS NOT NULL) NOT VALID`, `VALIDATE
+    CONSTRAINT`, `SET NOT NULL` (saltea el scan) y drop del check. `ADD COLUMN` con default volátil
+    (`clock_timestamp()`, `gen_random_uuid()`) reescribe la tabla entera: columna nullable y backfill.
+
+    ```sql
+    SET lock_timeout = '5s';
+    ALTER TABLE orders ADD CONSTRAINT fk_orders_customer
+        FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID;
+    ALTER TABLE orders VALIDATE CONSTRAINT fk_orders_customer;   -- SHARE UPDATE EXCLUSIVE: no frena escrituras
+    ```
+  - SQL Server: `ONLINE = ON` no existe en todas las ediciones: se lee (`SELECT SERVERPROPERTY('EngineEdition'),
+    SERVERPROPERTY('Edition');`), no se asume. `RESUMABLE = ON` exige `ONLINE`, vale para `CREATE INDEX` desde SQL
+    Server 2019 y no soporta índices filtrados ni `SORT_IN_TEMPDB`. Nunca dentro de `BEGIN TRAN ... COMMIT`: los locks
+    finales se sostienen hasta el commit.
+
+    ```sql
+    CREATE NONCLUSTERED INDEX IX_Orders_CustomerId ON dbo.Orders (CustomerId)
+        WITH (ONLINE = ON, RESUMABLE = ON);
+    ```
 - Base sin migraciones de EF (tablas creadas por scripts): modelo con `ToTable` y sin migraciones,
   scripts `.sql` como en Dapper. No introducir migraciones sobre una base existente sin pedido.
 

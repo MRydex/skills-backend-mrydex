@@ -460,7 +460,7 @@ builder.Services.AddAuthorizationBuilder()
 
 ### 11.8 Avisos de seguridad vigentes (mínimos con parche)
 
-Repasado el 2026-11-27 (`FUENTES.md`). Es un piso, no la lista completa: la auditoría de §11.4 manda. Una versión por
+Repasado el 2026-11-28 (`FUENTES.md`). Es un piso, no la lista completa: la auditoría de §11.4 manda. Una versión por
 debajo de un mínimo que aplica al repo es hallazgo `High` (bloquea la entrega). Actualizar el servidor no alcanza para
 apps self-contained ni contenedores: rebuild y redeploy.
 
@@ -476,7 +476,8 @@ apps self-contained ni contenedores: rebuild y redeploy.
 | CVE-2026-70175 (alto, CVSS 8.1, elevación de privilegios, 13/10/2026: el mail de reseteo de contraseña y de confirmación sale a la dirección del request) | `Microsoft.AspNetCore.Identity` e `Identity.UI`: runtime 10.0.0 a 10.0.12 y 9.0.0 a 9.0.20 | Runtime al mínimo (corregido en 10.0.13 y 9.0.21) **y** la misma corrección a mano del código ya generado que en CVE-2026-118741 (seguimiento del aviso del 10/11/2026). |
 | CVE-2026-114157 (bypass) | Kestrel con transporte Named Pipes | Solo si se usa ese transporte; runtime al mínimo. |
 | CVE-2026-114154 (DoS) | `Microsoft.AspNetCore.Server.HttpSys` 2.3.10 a 2.3.13 | 2.3.14; runtime al mínimo. |
-| CVE-2026-62903 (bypass de autenticación por repetición, MITM) | `Microsoft.Data.SqlClient` | Corregido en 6.1.7, 7.0.3 y 7.1.0. Piso: el último parche de la línea, 6.1.8, 7.0.4 o 7.1.2 (13/11/2026: además cierran la conexión física ante respuestas malformadas, aíslan las sesiones de enclave y suben dependencias por CVE-2026-84008). Al subir, ver `HostNameInCertificate` y paquetes hermanos en §11.4. 5.x y anteriores: migrar a una línea soportada. Según el aviso puede exponer claves de Always Encrypted con secure enclaves: si se usan, prioridad máxima. El parche del motor SQL Server es aparte. |
+| CVE-2026-118750 (DoS sin autenticación por multipart) | `Microsoft.AspNetCore.WebUtilities` 2.3.0 a 2.3.13 (ASP.NET Core 2.3 sobre .NET Framework; no aplica a `net10.0`) | 2.3.14; si llega transitivo, referencia directa. |
+| CVE-2026-62903 (bypass de autenticación por repetición, MITM) | `Microsoft.Data.SqlClient` | Corregido en 6.1.7, 7.0.3 y 7.1.0. Piso: el último parche de la línea, 6.1.8, 7.0.4 o 7.1.2 (13/11/2026: además cierran la conexión física ante respuestas malformadas, aíslan las sesiones de enclave y suben dependencias por CVE-2026-84008). Al subir, ver `HostNameInCertificate` y paquetes hermanos en §11.4. 5.x y anteriores: migrar a una línea soportada. Según el aviso puede exponer claves de Always Encrypted con secure enclaves: si se usan, prioridad máxima. El parche del motor SQL Server es aparte (abajo). |
 | CVE-2026-84008 (DoS, CPU cuadrática sin autenticación en `SignedCms.CheckSignature`) | Paquete `System.Security.Cryptography.Pkcs`: quien valida CMS / PKCS#7 o SAML (firma digital), o lo trae transitivo | 8.0.2, 9.0.21 o 10.0.13 según la línea; revisar con `dotnet list package --include-transitive`. Defensa en profundidad: límite de tamaño a la entrada no confiable antes de `CheckSignature`. |
 | CVE-2026-56170 (DoS) | Hubs de SignalR con *stateful reconnect* (.NET 8, 9, 10) | Versión del aviso; no habilitarlo sin necesidad (§16.5). |
 | CVE-2026-45591 (DoS) | `Microsoft.AspNetCore.SignalR.Protocols.MessagePack` | Runtime al mínimo y, si se usa ese protocolo, también el paquete. |
@@ -504,3 +505,33 @@ parchea servidores: reporta la versión (`SHOW server_version`) como hallazgo `H
   ```
 - CVE-2026-6460 y CVE-2026-6467 necesitan un rol que pueda crear objetos: el rol con el que conecta la app no tiene
   DDL (§5.1). Es endurecimiento, no reemplaza el parche.
+
+**Motor SQL Server: build de la actualización de seguridad del 10/11/2026 como mínimo** (37 CVE en SQL Server 2025, 14
+de ejecución remota de código). El driver al día no cubre el motor: `Microsoft.Data.SqlClient` 7.1.2 no corrige nada
+del servidor. El agente no parchea servidores: lee el build en una revisión o auditoría con acceso a la base y, si está
+por debajo, lo reporta como hallazgo `High` con build y KB de la línea. Una versión sin soporte se reporta como tal y
+se propone el upgrade, sin hacerlo sin pedido.
+
+| Línea | Rama | Build mínimo | KB |
+| :--- | :--- | :--- | :--- |
+| SQL Server 2025 | GDR | 17.0.1155.3 | KB5132748 |
+| SQL Server 2025 | CU10 | 17.0.5045.3 | KB5129299 |
+| SQL Server 2022 | GDR | 16.0.1220.3 | KB5132747 |
+| SQL Server 2019 | GDR | 15.0.2210.4 | KB5132751 |
+
+```sql
+SELECT SERVERPROPERTY('ProductVersion') AS Build,
+       SERVERPROPERTY('ProductLevel') AS Nivel,
+       SERVERPROPERTY('ProductUpdateLevel') AS CU;
+```
+
+- GDR y CU son ramas distintas: un servidor en rama CU (`CU` no nulo) no se compara contra el build GDR, que es menor.
+  Los builds de CU de 2022 y 2019, y los de 2017, no están confirmados acá: se leen del KB de la línea en
+  `support.microsoft.com` antes de dar el servidor por parcheado.
+- Problema conocido de 2025 CU10: consultar `sys.dm_exec_requests` con una base en recovery (`RESTORE`, arranque,
+  réplica de AG que no levantó) puede dar access violation y dump. Workaround de Microsoft: trace flag 4696 o no
+  consultar la DMV durante el recovery. Se avisa al dueño de la base si hay monitoreo que la consulta (scripts de DBA,
+  `sp_WhoIsActive`).
+- El health check de la API no consulta DMVs: `SELECT 1` alcanza.
+- Control compensatorio, no reemplaza el parche: el login de la API sin DDL ni roles de servidor (§18.8) y el puerto
+  1433 sin exponer. Se comprueba con `SELECT IS_SRVROLEMEMBER('sysadmin'), IS_ROLEMEMBER('db_owner');` (`0, 0`).
