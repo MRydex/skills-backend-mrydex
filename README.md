@@ -1,6 +1,6 @@
 # skills-backend-mrydex
 
-Skill de backend .NET 10 (ASP.NET Core + Clean Architecture) para agentes de IA: Claude Code, Codex,
+Skill de backend .NET 10 (ASP.NET Core + Clean Architecture o MVC) para agentes de IA: Claude Code, Codex,
 Cursor, Windsurf, GitHub Copilot, Google Antigravity y cualquier agente compatible con Agent Skills.
 Se instala directo desde GitHub.
 
@@ -178,6 +178,7 @@ skills/develop-back/
     ├── 18-stored-procedures-sql.md    # Stored procedures y SQL
     ├── 19-migracion-dotnet.md         # Migración de .NET paso a paso
     ├── 20-librerias-nuget-ci.md       # Librerías NuGet, pipelines, Docker, feed de actualizaciones
+    ├── 21-arquitectura-mvc.md         # Forma MVC: Controller → Service → IDbManager
     └── checklists.md                  # Checklists por área
 ```
 

@@ -17,8 +17,39 @@ Para actualizar en un proyecto: `npx -y --allow-git=root github:MRydex/skills-ba
   `web`, que valen en los dos harness.
 - Subagentes de Codex: ya no se escribe `sandbox_mode`, que Codex ignora en el archivo de un agente.
 
+### Repaso de FUENTES.md del 10/12/2026
+
+Se repasaron 21 de las 22 filas; la de paquetes NuGet nombrados quedó a medias (sin acceso a api.nuget.org desde la
+sesión: revisados FluentValidation y xunit.v3) y conserva su fecha. Cambios volcados:
+
+- `11` §11.8: piso de runtime 10.0.16 (servicing del 8/12/2026, 26 CVE; 11.0.1 en .NET 11) y SDK 10.0.405 / 10.0.116.
+  Filas nuevas: RCE en QUIC (CVE-2026-135352, CVSS 9.8, y CVE-2026-139922: Kestrel con HTTP/3 en Windows), RCE en
+  sockets (CVE-2026-133293), Negotiate en Linux (CVE-2026-133290), los paquetes sueltos `Grpc.JsonTranscoding`,
+  `Cryptography.Cose` y `WinHttpHandler` (el runtime no alcanza) y el cliente NuGet del SDK (CVE-2026-136567, package
+  source mapping). Motor SQL Server: builds del 8/12/2026 para 2017 a 2025, ramas GDR y CU, y el problema conocido de
+  `sys.dm_exec_requests` ahora también en 2022 CU28.
+- `11` §11.4: antigüedad mínima de publicación con NuGet 8.0 (SDK 11.0.100, VS 18.12), `NU1020` con versiones flotantes,
+  `--vulnerable` no lo saltea; se propone solo si el repo ya compila con SDK 11.
+- `20`: SonarCloud `@5` (7/12/2026); `@3` y `@4` deprecadas, se quitan el 7/6/2027.
+- `14` §14.5: repo de graphify movido a `Graphify-Labs/graphify`; consultas puntuales `def` / `callers` / `outline`
+  (0.9.127), sin medir: `grep` sigue primero.
+- `05`: Npgsql 11.0 sigue sin nombrar PostgreSQL 19. `SKILL.md` §0: runtime mínimo 10.0.16.
+- Sin cambios para la skill: EF Core (11 exige `net11.0`), SqlClient (8.0.0 del 26/11 ya anotado), PostgreSQL (19 GA,
+  sin menores nuevas), Data Protection, DDL en línea, OWASP API Top 10 (sigue 2023; el Top 10 web 2026 está en RC),
+  modern-web-guidance (v1.0.3 y v1.0.4: solo guías de front), Zero Wire, skills externas (caveman 5.0 / 5.1: el
+  instalador acepta los mismos flags; ponytail, agent-skills, security-audit-skill: correcciones), plugins de Claude Code
+  (`claude-code-setup` y `claude-security` siguen), docs de agentes, drona23 (sin commits) y repo hermano (sin commits
+  desde el 29/11; `check.js` y hooks iguales).
+
 ### Agregado
 
+- `21-arquitectura-mvc.md` (nueva): forma MVC además de Clean. Controller sobre `CustomController` con
+  `ImpersontedControllerActionAsync` y `ResponseApi<T>`, `DataModel` con `Interfaces/` + `Service/` + `Models/`,
+  `IDbManager` sobre stored procedures con `errorCode` / `errorMsg`. Se detecta por la forma del repo (§21.1); en
+  un repo nuevo se pregunta Clean o MVC (sin usuario, Clean). Cada action con el `try/catch` del repo:
+  `CustomErrorStatusCode(e.InnerException ?? e)`, porque `ImpersontedControllerActionAsync` envuelve la excepción. §21.7 dice qué
+  reglas de la skill siguen valiendo; §21.8 lista la deuda de estos repos y §21.9 su checklist. `SKILL.md`, `01`,
+  `03` a `07`, `12`, `checklists.md`, `README.md` y los templates remiten a ella.
 - `bin/check.js`, igual en los dos paquetes: revisa links y anclas de los `.md`, referencias `§N.M`, índice y
   versión de `SKILL.md` y subagentes citados. `npm test` lo corre. `npm run check` suma GitHub: cada skill externa
   existe en su repo y no delega en otra que no se instala (así se rompió `grill-me`).

@@ -2,6 +2,8 @@
 
 Forma de los controllers, rutas, roles y códigos de respuesta. Leer al crear o modificar un endpoint.
 
+> Forma Clean. En un repo MVC (§21.1): §21.4.
+
 ```csharp
 [ApiController]
 [Route("api/v{version:apiVersion}/[controller]/[action]")]
