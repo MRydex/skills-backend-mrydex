@@ -10,6 +10,7 @@ This project strictly follows the **.NET 10 Backend Best Practices** defined in 
 
 | Task | Reference |
 | :--- | :--- |
+| Architecture shape (Clean or MVC); anything in an MVC repo | `references/21-arquitectura-mvc.md` |
 | New files, folders, naming, size limits | `references/01-solution-structure.md` |
 | Any C# code | `references/02-csharp-design.md` |
 | Endpoint | `references/03-controllers.md` |
@@ -29,6 +30,8 @@ This project strictly follows the **.NET 10 Backend Best Practices** defined in 
 | Before delivering / reviewing a diff | `references/checklists.md` |
 
 ## Golden Rules
+Clean shape. In an MVC repo (`DataModel` + `CustomController` + `IDbManager`), `references/21-arquitectura-mvc.md` replaces rules 1, 2, 4, 5 and 6 (§21.7).
+
 1. **Thin controllers** (03): One action = receive the request, `await mediator.Send(request, cancellationToken)`, map to `ActionResult`. Never business logic, SQL, `try/catch` or validation in a controller. Every action has `[RoleAuthorization(...)]`.
 2. **`CancellationToken` end to end** (03, 05): action → `mediator.Send` → handler → repository (`CommandDefinition`) → `HttpClient`. Never `CancellationToken.None` inside a request.
 3. **Never SQL concatenated with input** (05, 15, 11): Always parameters or `Dapper.SqlBuilder`. Dynamic `ORDER BY` / column names only from a whitelist.

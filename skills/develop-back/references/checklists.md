@@ -2,6 +2,7 @@
 
 Los usa el orquestador antes de entregar y el subagente `revisor-checklist-backend` sobre el diff.
 Cada bloque remite a su referencia. Revisar solo los bloques que toca el cambio; seguridad y proceso, siempre.
+En un repo MVC (§21.1), los bloques Estructura, Controller, Handler y Datos se reemplazan por §21.9.
 
 ### Verificación rápida (Do & Don't)
 

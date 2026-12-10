@@ -1,7 +1,7 @@
 ---
 name: develop-back
 description: >
-  Convenciones del equipo para APIs backend .NET 10 (ASP.NET Core, Clean Architecture, mediator propio, FluentValidation, ProblemDetails, Dapper / EF Core, Key Vault, seguridad OWASP, xUnit + Moq, Azure DevOps con SonarCloud) y forma de trabajar del agente (caveman, graphify, subagentes). Usar siempre, antes de la primera herramienta, en cualquier repo con *.sln, *.csproj o Program.cs, para cualquier pedido: preguntas, explicaciones, revisión, depuración, refactor o cambios, aunque no mencione .NET. Incluye pedidos sobre endpoints, controllers, handlers, validación o errores; acceso a datos (SQL, stored procedures, transacciones, cache); contrato con el front (Request / Response, mapeo, paginado); configuración (appsettings, Options, secretos); integraciones (HttpClient, Polly); logging, tests o pipelines; seguridad de la API ("auditá la seguridad", "¿es seguro?"); y auditorías ("auditá", "optimizá", "limpiá"): calidad, eficiencia, código duplicado y sin uso.
+  Convenciones del equipo para APIs backend .NET 10 (ASP.NET Core, Clean Architecture u MVC, mediator propio, FluentValidation, ProblemDetails, Dapper / EF Core, Key Vault, seguridad OWASP, xUnit + Moq, Azure DevOps con SonarCloud) y forma de trabajar del agente (caveman, graphify, subagentes). Usar siempre, antes de la primera herramienta, en cualquier repo con *.sln, *.csproj o Program.cs, para cualquier pedido: preguntas, explicaciones, revisión, depuración, refactor o cambios, aunque no mencione .NET. Incluye pedidos sobre endpoints, controllers, handlers, validación o errores; acceso a datos (SQL, stored procedures, transacciones, cache); contrato con el front (Request / Response, mapeo, paginado); configuración (appsettings, Options, secretos); integraciones (HttpClient, Polly); logging, tests o pipelines; seguridad de la API ("auditá la seguridad", "¿es seguro?"); y auditorías ("auditá", "optimizá", "limpiá"): calidad, eficiencia, código duplicado y sin uso.
 metadata:
   version: 1.39.0
   triggers:
@@ -19,6 +19,8 @@ metadata:
       - asp.net core
       - endpoint
       - controller
+      - mvc
+      - arquitectura
       - handler
       - mediator
       - dapper
@@ -66,11 +68,23 @@ Convenciones **obligatorias** para APIs ASP.NET Core (.NET 10) y reglas de cómo
 > - **Pedido de solo lectura** (pregunta, explicación, revisión o auditoría "solo reportá"): no editar, no instalar, no escribir archivos. Del Paso 0 queda solo `graphify query` si el grafo existe (sin grafo, `grep`); `.gitignore`, herramientas o skills que falten se reportan en una línea; `dotnet list package` con `--no-restore`, solo en una revisión o auditoría (si falla por falta de restore: versiones de los `.csproj` y avisar; en una pregunta o explicación `dotnet list package` no corre, ni se cargan skills externas de §14.9 salvo `security-audit` en modo guía (y `security-and-hardening` para el STRIDE) si la pregunta es de seguridad); lo que pediría tocar `.editorconfig` se revisa a mano.
 > - **Repo con front y back** (también se activa `develop-front`): cada skill rige sus archivos (esta, `.cs`, `.sql`, `appsettings`, pipelines); el Paso 0 y lo de "una vez por sesión" corren una sola vez.
 
-> **Simplicidad**: la solución más simple que resuelve lo pedido. Sin abstracciones, capas, genéricos, interfaces de un solo uso (salvo repositorios y clientes externos, que llevan interfaz por convención), patrones ni paquetes "por si acaso": se abstrae recién al segundo uso. Nada de Repository genérico, AutoMapper, MediatR, `Result<T>` ni buses nuevos si el repo no los usa (§13.7.1). En un repo nuevo: la estructura de 4 proyectos de §1 y el mediator mínimo de §4 sí se crean (son la forma por defecto; Onion solo si el tipo de uso lo pide, §1.5); se borra lo de la plantilla de `dotnet new` (WeatherForecast, `UnitTest1`, comentarios de ejemplo); sin campos ni servicios que el pedido no nombra (fechas de auditoría, `TimeProvider`); comentarios en el idioma de los mensajes.
+> **Simplicidad**: la solución más simple que resuelve lo pedido. Sin abstracciones, capas, genéricos, interfaces de un solo uso (salvo repositorios y clientes externos, que llevan interfaz por convención), patrones ni paquetes "por si acaso": se abstrae recién al segundo uso. Nada de Repository genérico, AutoMapper, MediatR, `Result<T>` ni buses nuevos si el repo no los usa (§13.7.1). En un repo nuevo: la forma elegida en §21.1 sí se crea (Clean: los 4 proyectos de §1 y el mediator mínimo de §4, Onion solo si el tipo de uso lo pide, §1.5; MVC: los 2 proyectos de §21.2); se borra lo de la plantilla de `dotnet new` (WeatherForecast, `UnitTest1`, comentarios de ejemplo); sin campos ni servicios que el pedido no nombra (fechas de auditoría, `TimeProvider`); comentarios en el idioma de los mensajes.
+
+---
+
+### Forma de la arquitectura: Clean o MVC (leer siempre)
+
+Antes de la primera edición, ver qué forma tiene el repo (§21.1):
+
+- **Clean** (por defecto, con Onion como variante, §1.5): `Api` → `Application` (mediator, handlers) → `Domain`, `Infrastructure`. Rigen las reglas de abajo y 01 a 07.
+- **MVC**: `<Api>` (controllers sobre `CustomController`) → `DataModel` (`Interfaces/`, `Service/`, `Models/`) → `IDbManager` → stored procedures. Rige [21](./references/21-arquitectura-mvc.md), que reemplaza a 01 §1 a §1.2 y §1.4, 03, 04, 05 §5.1 a §5.3, 06 y 07. De las reglas de abajo valen 1 (vía `ImpersontedControllerActionAsync`, con el `try/catch` del repo en cada action), 3, 7, los tamaños de 8 y el orden estable de 9; el detalle, en §21.7.
+- **Repo nuevo**: preguntar cuál, con la recomendada de §21.1; sin usuario que responda, Clean. No se mezclan formas ni se migra sin pedido.
 
 ---
 
 ### Las reglas que más se violan (leer siempre)
+
+Forma Clean. En MVC, ver el bloque de arriba.
 
 1. **Controllers delgados.** Action = recibir el request, `await mediator.Send(request, cancellationToken)`, mapear a `ActionResult`. Nunca lógica de negocio, SQL, `try/catch` ni validación en el controller: no se testea con el handler y duplica reglas. [03](./references/03-controllers.md).
 2. **`CancellationToken` de punta a punta.** Todo action lo recibe y lo pasa a `mediator.Send`, handler, repositorio (`CommandDefinition(..., cancellationToken: ...)`) y `HttpClient`. Nunca `CancellationToken.None` salvo en background sin request. [03](./references/03-controllers.md), [05](./references/05-data-access-dapper.md).
@@ -79,7 +93,7 @@ Convenciones **obligatorias** para APIs ASP.NET Core (.NET 10) y reglas de cómo
 5. **Errores con excepciones tipadas, respuesta `ProblemDetails`.** Lanzar `SystemValidationException` / `NotFoundException` / `CommandException` / `QueryException` / `ExternalApiException`; su `IExceptionHandler` arma el `ProblemDetails` y loguea. Nunca `BadRequest("texto")`, nunca `catch` vacío, nunca `ex.Message` / stack trace al cliente. [07](./references/07-errors-responses.md).
 6. **Transacción solo vía `IUnitOfWork`.** Multi-tabla con Dapper: `BeginTransaction` → repos de comando → `Commit`, con `Rollback` garantizado; con EF, un solo `SaveChangesAsync` (§15.5). Nunca `SqlConnection` / `SqlTransaction` a mano en un handler. [05](./references/05-data-access-dapper.md).
 7. **Nunca secretos en código ni en `appsettings*.json`.** `appsettings` guarda el **nombre** del secreto; el valor sale de Key Vault (`configuration[secretName]`); en un ambiente sin Key Vault, de variables de entorno (§8). Nunca loguear tokens, connection strings, CBU/CVU completos ni PII. [08](./references/08-configuration-di-secrets.md), [11](./references/11-security.md).
-8. **Nunca archivos monolíticos ni capas cruzadas.** Una clase por archivo (archivo = clase). Máximo: controller 150 líneas, handler 150, repositorio 250, clase 300, método 40. Dependencias hacia adentro: Api → Application → Domain; Infrastructure implementa interfaces de Application; Domain no referencia otros proyectos (§1.4). Si el dominio tiene reglas propias o lo usa más de un host, la forma es Onion (§1.5): se decide por tipo de uso al crear el repo. [01](./references/01-solution-structure.md), [02](./references/02-csharp-design.md).
+8. **Nunca archivos monolíticos ni capas cruzadas.** Una clase por archivo (archivo = clase). Máximo: controller 150 líneas, handler 150, repositorio 250, clase 300, método 40. Dependencias hacia adentro: Api → Application → Domain; Infrastructure implementa interfaces de Application; Domain no referencia otros proyectos (§1.4). Si el dominio tiene reglas propias o lo usa más de un host, la forma es Onion (§1.5): se decide por tipo de uso al crear el repo. En MVC, las capas de §21.2. [01](./references/01-solution-structure.md), [02](./references/02-csharp-design.md).
 9. **Listados: paginados, con orden estable, y vacío ⇒ `204`.** `PagedResponse<T>` con `PageSize` máximo y `OrderBy` estable antes de `Skip` / `Take` (sin orden, las páginas repiten o saltean filas). Sin resultados: el handler devuelve `null` y el action responde `NoContent()`, con su `[ProducesResponseType(StatusCodes.Status204NoContent)]`. [03](./references/03-controllers.md), [04](./references/04-mediator-handlers.md), [06](./references/06-validation.md).
 
 ---
@@ -110,10 +124,11 @@ Rige toda la sesión desde que la skill se carga. Para sesiones que no tocan .NE
 - **.NET 10 LTS** (`net10.0`), C# 14, `Nullable` e `ImplicitUsings` habilitados en todos los proyectos. Paquetes `Microsoft.*` (`Extensions`, `AspNetCore`, `EntityFrameworkCore`) en 10.x, alineados con el TFM.
   - Repo en `net8.0`: seguir su TFM y paquetes 8.x. Migrar de TFM solo con pedido explícito (cambio de proyecto, no de feature). Sin features de C# 13/14 sobre `net8.0`.
   - `net8.0` y `net9.0` están fuera de soporte desde el 10/11/2026 (sin parches de seguridad): se reporta como hallazgo de seguridad y se propone migrar a `net10.0` ([19](./references/19-migracion-dotnet.md)), sin migrar sin pedido (§11.4).
-  - Runtime mínimo en producción: el de §11.8 (hoy 10.0.15). .NET 11 es STS y vence el mismo día que .NET 10 LTS (14/11/2028): se sube solo si hace falta una feature de 11 y con pedido.
+  - Runtime mínimo en producción: el de §11.8 (hoy 10.0.16). .NET 11 es STS y vence el mismo día que .NET 10 LTS (14/11/2028): se sube solo si hace falta una feature de 11 y con pedido.
 - **ASP.NET Core Web API** con controllers (`ControllerBase` + `[ApiController]`). No introducir Minimal APIs en un repo con controllers; si el repo ya usa Minimal APIs, seguir su forma ("El repo manda sobre la forma").
 - **Versionado por URL**: `Asp.Versioning.Mvc` (+ `.ApiExplorer` con `SubstituteApiVersionInUrl = true` para que el OpenAPI muestre `v1`; con la versión en la URL, `AssumeDefaultVersionWhenUnspecified` no aplica; con `Microsoft.AspNetCore.OpenApi`, `Asp.Versioning.OpenApi` + `MapOpenApi().WithDocumentPerVersion()`) → `api/v{version:apiVersion}/[controller]/[action]`, default `1.0`.
 - **Mediator propio** (`Application/Mediator`: `IMediator`, `IRequest<T>`, `IRequestHandler<TRequest,T>`). **No** MediatR.
+- **MVC** (repos con `DataModel`, §21): `CustomController` + `I<Feature>Service` + `IDbManager` de la librería corporativa sobre stored procedures; sin mediator, FluentValidation ni Dapper. Lo de §0 que no nombra §21.7 no aplica ahí.
 - **FluentValidation 12** (`AddValidatorsFromAssembly`, invocado vía `Guard`). Cultura `es`.
 - **Dapper** + `Microsoft.Data.SqlClient` + `Dapper.SqlBuilder` sobre SQL Server por defecto. **EF Core 10** solo en repos que ya tienen `DbContext`. No migrar de uno a otro ni mezclarlos en un feature sin pedido.
 - **Cache**: `IMemoryCache` vía `ICacheService`; Redis (`StackExchangeRedis`) opcional por flag. Decorators con **Scrutor**.
@@ -133,7 +148,7 @@ Leer solo la referencia (y la sección `§N.x`) que corresponde a la tarea.
 
 | Archivo | Temas | Cuándo leerlo |
 | :--- | :--- | :--- |
-| [01-solution-structure.md](./references/01-solution-structure.md) | Capas, ubicación, naming, límites de tamaño, cuándo usar Onion (§1.5). | Al crear archivos o carpetas, al armar un repo o módulo nuevo, o si algo supera el límite de líneas. |
+| [01-solution-structure.md](./references/01-solution-structure.md) | Capas, ubicación, naming, límites de tamaño, cuándo usar Onion (§1.5). Forma Clean. | Al crear archivos o carpetas, al armar un repo o módulo nuevo, o si algo supera el límite de líneas. |
 | [02-csharp-design.md](./references/02-csharp-design.md) | Records, nullable, async, concurrencia (I/O vs CPU, `WhenAll` con tope), estado compartido en el proceso, UTC, `decimal`. | Al escribir cualquier código C#. |
 | [03-controllers.md](./references/03-controllers.md) | Rutas, roles, `[ProducesResponseType]`, verbos e idempotencia (`Idempotency-Key`), códigos. | Al crear o modificar un endpoint. |
 | [04-mediator-handlers.md](./references/04-mediator-handlers.md) | Request `record`, handler `internal`, `null` → 204. | Al crear o modificar un caso de uso. |
@@ -153,6 +168,7 @@ Leer solo la referencia (y la sección `§N.x`) que corresponde a la tarea.
 | [18-stored-procedures-sql.md](./references/18-stored-procedures-sql.md) | SP con Dapper/ADO.NET, T-SQL seguro, TVP, permisos. | Solo si el proyecto ya usa stored procedures o ADO.NET crudo. |
 | [19-migracion-dotnet.md](./references/19-migracion-dotnet.md) | Inventario, orden, `Startup` → `Program`, Newtonsoft, qué hacer si falla. | Solo si el usuario pide subir el target framework a net10. |
 | [20-librerias-nuget-ci.md](./references/20-librerias-nuget-ci.md) | Paquete NuGet, Azure DevOps YAML, Dockerfile, cambio de URL de actualizaciones de una app de escritorio (§20.7). | Solo si el repo publica un paquete NuGet, tiene pipelines/Dockerfile o cambia el feed de actualizaciones de una app de escritorio. |
+| [21-arquitectura-mvc.md](./references/21-arquitectura-mvc.md) | Forma MVC: cuándo es MVC y qué elegir en un repo nuevo (§21.1), estructura, controller, service con `IDbManager` y SPs, qué reglas aplican (§21.7), deuda y checklist. | Antes de la primera edición en un repo MVC y al elegir la forma de un repo nuevo. |
 | [checklists.md](./references/checklists.md) | Do & Don't; código, seguridad, proceso. | Antes de entregar código o al revisar un PR. |
 
 ---

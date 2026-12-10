@@ -167,11 +167,15 @@ Nunca `<NuGetAudit>false</NuGetAudit>`. `NuGetAuditSuppress` solo con el advisor
 
 **Antigüedad mínima de publicación (cooldown).** `nuget.config` acepta `minPublishAgeHours` en el `<add>` de cada fuente de
 `<packageSources>` (ej. `minPublishAgeHours="72"`) y la sección `<minPublishAgeExceptions>` con `<package pattern="Corp.*" />`
-para excluir paquetes propios. Alcance de la primera versión: lo respetan `dotnet package update`,
-`dotnet package list --outdated` y Visual Studio al elegir versión; **`dotnet restore` no lo verifica** (solo falla si hay
-versiones flotantes con el cooldown activo), así que no reemplaza al lock file ni a NuGet Audit. Un fix de seguridad también
-queda demorado: ante un aviso se sube igual a la versión corregida. Se propone, no se activa sin pedido, y antes se confirma
-que el SDK del repo lo soporta ([nuget.config](https://learn.microsoft.com/en-us/nuget/reference/nuget-config-file)).
+para excluir paquetes propios. Llega con NuGet 8.0: SDK de .NET 11.0.100 o
+superior (sirve para compilar `net10.0`) y Visual Studio 18.12; con un SDK 10 la clave no hace nada. Lo respetan
+`dotnet package add` sin versión, `dotnet package update` y Visual Studio al elegir versión; pedir una versión explícita lo
+saltea. **`dotnet restore` no lo verifica**: con el cooldown activo, una versión flotante (`1.2.*`) falla con `NU1020` sin
+mirar fechas, y las fijas restauran sin chequeo de antigüedad; no reemplaza al lock file ni a NuGet Audit.
+`dotnet package update --vulnerable` tampoco lo saltea: ante un aviso se sube a la versión corregida con la versión
+explícita o una excepción en `<minPublishAgeExceptions>`. Se propone, no se activa sin pedido, y solo si el repo ya compila
+con SDK 11 (`global.json`): subir el SDK es otro cambio
+([nuget.config](https://learn.microsoft.com/en-us/nuget/reference/nuget-config-file)).
 
 **Qué hacer con el resultado:**
 - **Reportar siempre**, aunque la tarea no haya tocado dependencias. Una línea por hallazgo: severidad, paquete, versión, si es directo o transitivo y la versión con fix.
@@ -460,15 +464,21 @@ builder.Services.AddAuthorizationBuilder()
 
 ### 11.8 Avisos de seguridad vigentes (mínimos con parche)
 
-Repasado el 2026-11-28 (`FUENTES.md`). Es un piso, no la lista completa: la auditoría de §11.4 manda. Una versión por
+Repasado el 2026-12-10 (`FUENTES.md`). Es un piso, no la lista completa: la auditoría de §11.4 manda. Una versión por
 debajo de un mínimo que aplica al repo es hallazgo `High` (bloquea la entrega). Actualizar el servidor no alcanza para
 apps self-contained ni contenedores: rebuild y redeploy.
 
-**Runtime de ASP.NET Core: 10.0.15 o superior** (servicing del 10/11/2026; 11.0.0 en .NET 11). 8.0.34 y 9.0.23 son los
-últimos parches de 8.x y 9.x: desde esa fecha no reciben más.
+**Runtime de ASP.NET Core: 10.0.16 o superior** (servicing del 8/12/2026, 26 CVE; 11.0.1 en .NET 11). SDK con el
+parche: 10.0.405 o 10.0.116 (11.0.101 en .NET 11); un `global.json` que fija un SDK anterior se sube también, o el build
+sigue con el viejo. 8.0.34 y 9.0.23 son los últimos parches de 8.x y 9.x: diciembre ya no los incluye.
 
 | Aviso | Afecta a | Qué hacer |
 | :--- | :--- | :--- |
+| CVE-2026-135352 (crítico, CVSS 9.8) y CVE-2026-139922 (CVSS 8.1): ejecución remota de código en Microsoft QUIC | Windows: Kestrel con HTTP/3 habilitado y código que usa `System.Net.Quic` | Runtime al mínimo (10.0.16); self-contained y contenedores, rebuild y redeploy. Mientras tanto, HTTP/3 apagado si no hace falta. |
+| CVE-2026-133293 (CVSS 8.1, ejecución remota de código: vida de buffers en sockets asincrónicos) | Runtime en Windows | Runtime al mínimo. |
+| CVE-2026-133290 (CVSS 7.5, elevación de privilegios: mapeo de identidades en autenticación Negotiate) | Autenticación Negotiate (Kerberos / NTLM) en Linux | Runtime al mínimo. |
+| CVE-2026-133295 (DoS: memoria en transcoding JSON de gRPC), CVE-2026-133286 (DoS: etiquetas de mensajes COSE), CVE-2026-133287 (credenciales por defecto enviadas tras un redirect) | Paquetes `Microsoft.AspNetCore.Grpc.JsonTranscoding`, `System.Security.Cryptography.Cose` y `System.Net.Http.WinHttpHandler`, respectivamente | El runtime no alcanza: paquete a 10.0.16 (11.0.1 en .NET 11), rebuild y redeploy; si llega transitivo, referencia directa. |
+| CVE-2026-136567 (CVSS 7.5: el package source mapping no se aplicaba igual con todas las culturas) | Cliente NuGet del SDK de .NET 10 | SDK 10.0.405 o 10.0.116 en máquinas de desarrollo y agentes de CI. Si el repo depende de package source mapping para no bajar paquetes internos de nuget.org (§11.4), prioridad alta. |
 | CVE-2026-114146 (crítico, elevación de privilegios por autorización incorrecta) | ASP.NET Core 8 a 11 y `Microsoft.AspNetCore.Http.Connections` | Runtime al mínimo; `Http.Connections` 1.2.14 o superior si se referencia directo. Sin workaround. |
 | CVE-2026-114147 (DoS) | Hubs con backplane Redis: `Microsoft.AspNetCore.SignalR.StackExchangeRedis` | Actualizar runtime **y** paquete (§16.6). |
 | CVE-2026-118747 (DoS) | Paquete `System.Formats.Cbor` | El runtime no alcanza: actualizar el paquete (8.0.2, 9.0.24, 10.0.15 u 11.0.0 según la línea). |
@@ -483,9 +493,10 @@ apps self-contained ni contenedores: rebuild y redeploy.
 | CVE-2026-45591 (DoS) | `Microsoft.AspNetCore.SignalR.Protocols.MessagePack` | Runtime al mínimo y, si se usa ese protocolo, también el paquete. |
 | CVE-2024-32655 (inyección SQL por tamaño de mensaje del protocolo) | `Npgsql` | 8.0.3 o superior (7.0.7, 6.0.11, 5.0.18, 4.1.13, 4.0.14 en sus líneas). Parametrizar no lo evita. |
 
-El resto de los avisos de noviembre de 2026 del runtime y de ASP.NET Core quedan cubiertos con el runtime al mínimo:
-CVE-2026-105544 y CVE-2026-114155 (elevación de privilegios), CVE-2026-109475 y CVE-2026-114149 (DoS)
-y CVE-2026-109476 (divulgación de información). Severidad y versión corregida de cada uno: `release-notes/10.0/cve.md`
+El resto de los avisos de noviembre y diciembre de 2026 del runtime y de ASP.NET Core quedan cubiertos con el runtime al
+mínimo. Noviembre: CVE-2026-105544 y CVE-2026-114155 (elevación de privilegios), CVE-2026-109475 y CVE-2026-114149 (DoS)
+y CVE-2026-109476 (divulgación de información). Diciembre: catorce DoS de ASP.NET Core y .NET, dos *security feature
+bypass* (CVE-2026-133284, CVE-2026-133301) y dos de divulgación de información (CVE-2026-133297, CVE-2026-133287). Severidad y versión corregida de cada uno: `release-notes/10.0/cve.md`
 del repo `dotnet/core`. Al anotar el piso en un reporte o un PR se escribe la versión y el CVE, no "parche de noviembre".
 
 **Servidor PostgreSQL: 18.7, 17.12, 16.16 o 15.20 como mínimo** (12/11/2026: 52 CVE, entre ellos CVE-2026-6460,
@@ -506,18 +517,22 @@ parchea servidores: reporta la versión (`SHOW server_version`) como hallazgo `H
 - CVE-2026-6460 y CVE-2026-6467 necesitan un rol que pueda crear objetos: el rol con el que conecta la app no tiene
   DDL (§5.1). Es endurecimiento, no reemplaza el parche.
 
-**Motor SQL Server: build de la actualización de seguridad del 10/11/2026 como mínimo** (37 CVE en SQL Server 2025, 14
-de ejecución remota de código). El driver al día no cubre el motor: `Microsoft.Data.SqlClient` 7.1.2 no corrige nada
+**Motor SQL Server: build de la actualización de seguridad del 8/12/2026 como mínimo** (2017 a 2025, ramas GDR y CU;
+entre otros CVE-2026-142762, ejecución remota de código sin autenticación, CVSS 8.8, en todas las líneas). El driver al día no cubre el motor: `Microsoft.Data.SqlClient` 7.1.2 no corrige nada
 del servidor. El agente no parchea servidores: lee el build en una revisión o auditoría con acceso a la base y, si está
 por debajo, lo reporta como hallazgo `High` con build y KB de la línea. Una versión sin soporte se reporta como tal y
 se propone el upgrade, sin hacerlo sin pedido.
 
 | Línea | Rama | Build mínimo | KB |
 | :--- | :--- | :--- | :--- |
-| SQL Server 2025 | GDR | 17.0.1155.3 | KB5132748 |
-| SQL Server 2025 | CU10 | 17.0.5045.3 | KB5129299 |
-| SQL Server 2022 | GDR | 16.0.1220.3 | KB5132747 |
-| SQL Server 2019 | GDR | 15.0.2210.4 | KB5132751 |
+| SQL Server 2025 | GDR | 17.0.1165.4 | KB5136058 |
+| SQL Server 2025 | CU11 | 17.0.5075.4 | KB5133577 |
+| SQL Server 2022 | GDR | 16.0.1230.4 | KB5136059 |
+| SQL Server 2022 | CU28 | 16.0.4335.5 | KB5133578 |
+| SQL Server 2019 | GDR | 15.0.2220.5 | KB5136061 |
+| SQL Server 2019 | CU32 | 15.0.4520.7 | KB5136060 |
+| SQL Server 2017 | GDR | 14.0.2160.6 | KB5136063 |
+| SQL Server 2017 | CU31 | 14.0.3580.5 | KB5136062 |
 
 ```sql
 SELECT SERVERPROPERTY('ProductVersion') AS Build,
@@ -526,9 +541,10 @@ SELECT SERVERPROPERTY('ProductVersion') AS Build,
 ```
 
 - GDR y CU son ramas distintas: un servidor en rama CU (`CU` no nulo) no se compara contra el build GDR, que es menor.
-  Los builds de CU de 2022 y 2019, y los de 2017, no están confirmados acá: se leen del KB de la línea en
-  `support.microsoft.com` antes de dar el servidor por parcheado.
-- Problema conocido de 2025 CU10: consultar `sys.dm_exec_requests` con una base en recovery (`RESTORE`, arranque,
+  Los builds de 2025 salen de los KB de Microsoft; los de 2017 a 2022, de un resumen de terceros: antes de dar un
+  servidor 2017 a 2022 por parcheado, se confirma el build en el KB de la línea en `support.microsoft.com`.
+- Problema conocido de 2025 CU10, que sigue en 2025 CU11 + GDR y aparece en 2022 CU28 + GDR (Microsoft lo está
+  corrigiendo): consultar `sys.dm_exec_requests` con una base en recovery (`RESTORE`, arranque,
   réplica de AG que no levantó) puede dar access violation y dump. Workaround de Microsoft: trace flag 4696 o no
   consultar la DMV durante el recovery. Se avisa al dueño de la base si hay monitoreo que la consulta (scripts de DBA,
   `sp_WhoIsActive`).
